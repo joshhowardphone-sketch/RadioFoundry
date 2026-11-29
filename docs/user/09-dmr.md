@@ -143,7 +143,7 @@ Without anyone heard yet, **#** shows "No calls heard yet".
 
 ## Recent
 
-**OK**, **3**. Recent lists the last 12 stations heard and calls made, newest first. Calls you made
+**OK**, **3**. Recent lists the last 12 stations heard and calls made, newest first, NXDN calls included. Calls you made
 start with an arrow. Calls to you are highlighted, and private calls show "you" or "priv". Recent is kept in memory
 and starts empty after a restart.
 

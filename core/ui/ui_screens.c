@@ -1179,6 +1179,11 @@ static void draw_talk(const radio_view_t *v, bool label_first)
 		if (v->nxdn.trunk == RADIO_NXDN_TRUNK_HUNT) {
 			sb_str(&b, TR(HOME_STATE_P25T_HUNT, "Finding system"));
 			c = ui_col.dim;
+		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL && v->nxdn.dst != 0) {
+			// Back on the control channel: the last call followed stays, dimmed, until the next one
+			sb_str(&b, (v->nxdn.flags & RADIO_NXDN_UNIT) != 0 ? "ID " : "TG ");
+			sb_u32(&b, v->nxdn.dst, 1);
+			c = ui_col.dim;
 		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL) {
 			// "RX only" would read as the engine not running at all (a plain receive-only channel says it too)
 			sb_str(&b, TR(HOME_STATE_P25T_CONTROL, "Control channel"));

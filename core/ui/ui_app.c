@@ -428,6 +428,27 @@ static void recent_update(const radio_view_t *v)
 			recent_gps(&recent[0], &d->last);
 		}
 	}
+#if CONFIG_NXDN
+	// NXDN calls too (conventional and trunked): each call heard once, at the first frame that names its caller
+	static bool nxdn_rx;
+	const radio_nxdn_view_t *n = &v->nxdn;
+	bool nrx = v->ch.mode == RADIO_MODE_NXDN && (n->flags & RADIO_NXDN_RX) != 0 && n->src != 0;
+	if (nrx) {
+		if (!nxdn_rx || recent_n == 0 || recent[0].src != n->src || recent[0].dst != n->dst || recent[0].out) {
+			ui_recent_t r;
+			memset(&r, 0, sizeof r);
+			r.src = n->src;
+			r.dst = n->dst;
+			r.group = (n->flags & RADIO_NXDN_UNIT) == 0;
+			r.ms = now;
+			ui_contact_name(r.src, false, r.name);
+			recent_add(&r);
+		} else {
+			recent[0].ms = now;
+		}
+	}
+	nxdn_rx = nrx;
+#endif
 	bool tx = v->state == RS_TX && d->active;
 	if (tx && !recent_tx && d->target_id != 0) {
 		ui_recent_t r;
