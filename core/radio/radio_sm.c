@@ -1568,6 +1568,9 @@ static uint8_t tx_check(const radio_sm_t *sm)
 	if (parked(ch)) {
 		return TXDENY_MODE;	// before receive only: the record underneath says so, the mode is the reason
 	}
+	if (ch->kind == CODEPLUG_KIND_NXDN_TRUNK) {
+		return TXDENY_RX_ONLY;	// NXDN trunking is receive only (docs/spec/nxdn-trunking.md)
+	}
 #if CONFIG_DMR_AES
 	if (ch->kind == CODEPLUG_KIND_DMR_AES) {
 		uint8_t deny = radio_aes_tx_deny(ch);

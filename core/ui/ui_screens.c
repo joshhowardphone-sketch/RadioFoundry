@@ -1172,6 +1172,22 @@ static void draw_talk(const radio_view_t *v, bool label_first)
 			sb_u32(&b, v->p25.dst, 1);
 		}
 #endif
+#if CONFIG_NXDN_TRUNK
+	} else if (v->ch.mode == RADIO_MODE_NXDN && v->ch.kind == CODEPLUG_KIND_NXDN_TRUNK &&
+		   v->nxdn.trunk != RADIO_NXDN_TRUNK_OFF) {
+		// What the follower does: finding the system, idle on its control channel (receive only), following a call
+		if (v->nxdn.trunk == RADIO_NXDN_TRUNK_HUNT) {
+			sb_str(&b, TR(HOME_STATE_P25T_HUNT, "Finding system"));
+			c = ui_col.dim;
+		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL) {
+			sb_str(&b, TR(WORD_RX_ONLY, "RX only"));
+			c = ui_col.warn;
+		} else {
+			sb_str(&b, TR(HOME_STATE_P25T_FOLLOW, "Following"));
+			sb_str(&b, (v->nxdn.flags & RADIO_NXDN_UNIT) != 0 ? " ID " : " TG ");
+			sb_u32(&b, v->nxdn.dst, 1);
+		}
+#endif
 	} else if (v->ch.rx_only) {
 		sb_str(&b, TR(WORD_RX_ONLY, "RX only"));
 		c = ui_col.warn;

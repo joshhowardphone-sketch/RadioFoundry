@@ -2408,5 +2408,14 @@
  "editor.sig.play": "Reproducir",
  "editor.sig.roll": "La cadena como tono a lo largo del tiempo, {ms} ms",
  "editor.sig.no_audio": "Sin audio aquí",
- "editor.sig.empty": "Sin pasos: el sonido estándar"
+ "editor.sig.empty": "Sin pasos: el sonido estándar",
+ "editor.mode_name.NXDN_TRUNK": "NXDN Tipo C troncalizado",
+ "editor.nxdnt.system": "Código de sistema",
+ "editor.nxdnt.system_help": "El código de sistema del ID de ubicación del canal de control (RadioReference lo muestra como el ID del sistema en decimal). En blanco o * acepta cualquier sistema.",
+ "editor.nxdnt.no_learn": "Solo los números de canal ingresados",
+ "editor.nxdnt.no_learn_help": "Desactivado: una llamada en un número de canal no ingresado se busca en las otras frecuencias del sistema y el número se aprende. Activado: esas llamadas no se siguen.",
+ "editor.modes.class.nxdn_channels": "Frecuencias del sistema",
+ "editor.modes.class.nxdn_channels_help": "Todas las frecuencias del sitio. Marque Control en los canales de control, probados de arriba abajo. N.º de canal: el número que asigna el canal de control, 0 si no se conoce (la radio lo encuentra).",
+ "editor.modes.add_nxdn_channels": "Agregar frecuencia",
+ "editor.problem.nxdnt_chan_twice": "Dos frecuencias tienen el mismo número de canal."
 }

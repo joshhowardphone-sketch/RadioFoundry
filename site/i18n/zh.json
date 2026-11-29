@@ -2408,5 +2408,14 @@
  "editor.sig.play": "播放",
  "editor.sig.roll": "链路的音高随时间变化，{ms} 毫秒",
  "editor.sig.no_audio": "此处无法播放",
- "editor.sig.empty": "无步骤:使用标准声音"
+ "editor.sig.empty": "无步骤:使用标准声音",
+ "editor.mode_name.NXDN_TRUNK": "NXDN Type-C 集群",
+ "editor.nxdnt.system": "系统代码",
+ "editor.nxdnt.system_help": "控制信道位置 ID 中的系统代码（RadioReference 以十进制系统 ID 显示）。留空或 * 表示任意系统。",
+ "editor.nxdnt.no_learn": "仅使用已输入的信道号",
+ "editor.nxdnt.no_learn_help": "关闭：未输入信道号的呼叫会在系统的其他频率上查找，并学习该信道号。开启：不跟随此类呼叫。",
+ "editor.modes.class.nxdn_channels": "系统频率",
+ "editor.modes.class.nxdn_channels_help": "站点的所有频率。在控制信道上勾选“控制”，按从上到下的顺序尝试。信道号：控制信道分配的编号，未知时填 0（电台会自行查找）。",
+ "editor.modes.add_nxdn_channels": "添加频率",
+ "editor.problem.nxdnt_chan_twice": "两个频率的信道号相同。"
 }
