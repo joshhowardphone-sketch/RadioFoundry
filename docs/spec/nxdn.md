@@ -22,7 +22,8 @@ State:
 | Channel editor on the radio | written, host tested: RAN, rate, group, unit ID ([ui.md](ui.md) 2.1) |
 | On air | transmit checked off air on a radio at both rates (`test_nxdn_tx_off_air`); receive checked at both rates with a bench transmitter, speech frames through the vocoder included (`test_nxdn_rx_from_bench`, `test_nxdn_rx_speech`); the sound at the speaker checked by ear on the HR_C6000 radios, where it goes through the prompt FIFO ([gotchas.md](gotchas.md) 1.14) |
 | NXDN Scrambler, 4800 and 9600 EHR | implemented and host tested; [checked on air](../feature-matrix.md) against another radio running RadioFoundry and a commercial portable |
-| 9600 bit/s full-rate voice (EFR), data, trunking, DES and AES | not written (10). Unsupported encrypted calls are recognized and not played |
+| Type-C trunked receive | the control channel, its messages and a follower written and host tested ([nxdn-trunking.md](nxdn-trunking.md)); the radio core does not run it yet |
+| 9600 bit/s full-rate voice (EFR), data, DES and AES | not written (10). Unsupported encrypted calls are recognized and not played |
 
 ## 1. On air
 
@@ -309,5 +310,5 @@ its CRC and frame whitening against the clauses. The NXDN Scrambler uses the pub
 
 ## 10. Not written
 
-Changing an NXDN channel's squelch on the radio, 9600 bit/s full rate, data (UDCH, short data), trunking (RCCH), status and other supplementary messages,
+Changing an NXDN channel's squelch on the radio, 9600 bit/s full rate, data (UDCH, short data), trunking beyond [nxdn-trunking.md](nxdn-trunking.md), status and other supplementary messages,
 DES and AES encryption, a transmit filter in a provider.

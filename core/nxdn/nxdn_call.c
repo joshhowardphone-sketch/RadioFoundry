@@ -90,6 +90,9 @@ static void on_msg(nxdn_call_rx_t *c, const nxdn_rx_frame_t *f, const uint8_t *m
 		}
 		break;
 	case NXDN_MSG_TX_REL:
+#if CONFIG_NXDN_TRUNK
+	case NXDN_MSG_DISC:		// a trunked traffic channel's call is cleared down (6.4.1)
+#endif
 		call_end(c);
 		break;
 	default:
@@ -128,6 +131,17 @@ static void on_frame(const nxdn_rx_frame_t *f, void *ctx)
 	uint8_t usc = NXDN_LICH_USC(lich), opt = NXDN_LICH_OPT(lich), msg[NXDN_FACCH1_BYTES];
 	bool sf = usc == NXDN_USC_SACCH_SF || usc == NXDN_USC_SACCH_SF_IDLE;
 
+#if CONFIG_NXDN_TRUNK
+	// A control channel's frame carries no call: its CAC goes to the sink
+	if (f->lich >= 0 && NXDN_LICH_RF(f->lich) == NXDN_RF_RCCH) {
+		call_end(c);
+		if (f->cac_errs >= 0)
+			c->stats.fec_bits += (uint32_t)f->cac_errs;
+		if (c->sink->cac)
+			c->sink->cac(f->cac, f->cac_errs, c->ctx);
+		return;
+	}
+#endif
 	c->stats.frames++;
 	if (f->lich < 0)
 		c->stats.lich_fail++;

@@ -18,13 +18,11 @@ static bool superframe(int16_t lich)
 	return lich >= 0 && (NXDN_LICH_USC(lich) == NXDN_USC_SACCH_SF || NXDN_LICH_USC(lich) == NXDN_USC_SACCH_SF_IDLE);
 }
 
-// A conventional voice channel's frame: RDCH, SACCH (not UDCH)
-static bool lich_ok(const air_frame_t *f, int lich)
+// The LICH's symbols are all outer (figure 4.5-7)
+static bool lich_outer(const air_frame_t *f)
 {
 	uint8_t inner = 0;
 
-	if (lich < 0 || NXDN_LICH_RF(lich) != NXDN_RF_RDCH || NXDN_LICH_USC(lich) == NXDN_USC_UDCH)
-		return false;
 	for (uint8_t i = 0; i < 8; i++) {
 		if (f->soft) {
 			int8_t v = f->soft[NXDN_LICH_SYM + i];
@@ -37,11 +35,49 @@ static bool lich_ok(const air_frame_t *f, int lich)
 	return inner <= LICH_INNER_MAX;
 }
 
+// A voice channel's frame: RDCH (on a trunked system's channel, RTCH: 5.2.2), SACCH (not UDCH)
+static bool lich_ok(const nxdn_rx_t *rx, const air_frame_t *f, int lich)
+{
+	if (lich < 0 || NXDN_LICH_USC(lich) == NXDN_USC_UDCH)
+		return false;
+#if CONFIG_NXDN_TRUNK
+	if (rx->trunk && NXDN_LICH_RF(lich) == NXDN_RF_RTCH)
+		return lich_outer(f);
+#else
+	(void)rx;
+#endif
+	return NXDN_LICH_RF(lich) == NXDN_RF_RDCH && lich_outer(f);
+}
+
+#if CONFIG_NXDN_TRUNK
+// An outbound control channel frame: its CAC decoded here (6.3: the SR's RAN is checked as a SACCH's)
+static uint16_t rx_head_cac(nxdn_rx_t *rx, const air_frame_t *f, int lich)
+{
+	rx->cur_cac_errs = (int8_t)nxdn_cac_get(f->hard, f->soft, &rx->work, rx->cur_cac);
+	if (rx->cur_cac_errs >= 0 && rx->ran != NXDN_RAN_ANY && NXDN_SR_RAN(rx->cur_cac[0]) != rx->ran) {
+		rx->ran_rejects++;
+		return 0;
+	}
+	rx->cur_lich = (int16_t)lich;
+	rx->cur_errs = -1;
+	rx->coasted = 0;
+	return NXDN_FRAME_SYMS;
+}
+#endif
+
 static uint16_t rx_head(const air_frame_t *f, void *ctx)
 {
 	nxdn_rx_t *rx = ctx;
 	int lich = nxdn_lich_get(f->hard, f->soft);
-	bool ok = lich_ok(f, lich);
+	bool ok;
+
+#if CONFIG_NXDN_TRUNK
+	if (rx->trunk && lich >= 0 && NXDN_LICH_RF(lich) == NXDN_RF_RCCH && NXDN_LICH_DIR(lich) == NXDN_DIR_OUTBOUND &&
+	    lich_outer(f))
+		return rx_head_cac(rx, f, lich);
+	rx->cur_cac_errs = -1;
+#endif
+	ok = lich_ok(rx, f, lich);
 
 	// A frame whose LICH is lost in a fade, in a call's superframes: its voice is still worth trying
 	if (!ok && !(superframe(rx->last_lich) && rx->coasted < COAST_FRAMES))
@@ -75,6 +111,10 @@ static void rx_frame(const air_frame_t *f, void *ctx)
 	fr.rssi_dbm = f->rssi_dbm;
 	fr.hard = f->hard;
 	fr.soft = f->soft;
+#if CONFIG_NXDN_TRUNK
+	fr.cac_errs = rx->cur_cac_errs;
+	fr.cac = rx->cur_cac;
+#endif
 	if (rx->cur_lich >= 0)
 		rx->last_lich = rx->cur_lich;
 	if (rx->frame)
@@ -159,4 +199,8 @@ void nxdn_rx_init(nxdn_rx_t *rx, uint8_t ran, void (*frame)(const nxdn_rx_frame_
 	rx->last_lich = -1;
 	rx->coasted = 0;
 	rx->ran_rejects = 0;
+#if CONFIG_NXDN_TRUNK
+	rx->trunk = false;
+	rx->cur_cac_errs = -1;
+#endif
 }

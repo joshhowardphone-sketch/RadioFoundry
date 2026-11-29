@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "../air/air_framer.h"
 #include "../fec/conv.h"
 
@@ -25,6 +26,9 @@
 #define NXDN_VCH_SYM(n)		(48 + 36 * (n))	// VCH 1..4 as n = 0..3, 36 symbols each
 #define NXDN_HEAD_SYMS		48		// FSW, LICH, SACCH: what tells a frame and its kind
 #define NXDN_PREAMBLE_SYMS	24		// what this side sends ahead of the first frame (4.4.3)
+// An outbound control channel (RCCH) frame: FSW, LICH, the CAC (150 symbols), then the post and collision control
+// fields (24 symbols; figure 4.6-2). The CAC takes the place of a traffic frame's SACCH and two FACCH1
+#define NXDN_CAC_SYM		18
 
 // ── LICH (4.5.3, 5.2.1): seven bits, sent with an even parity bit ──
 #define NXDN_LICH(rf, usc, opt, dir)	((uint8_t)((rf) << 5 | (usc) << 3 | (opt) << 1 | (dir)))
@@ -70,7 +74,13 @@
 #define NXDN_MSG_VCALL_IV	0x03
 #define NXDN_MSG_TX_REL_EX	0x07
 #define NXDN_MSG_TX_REL		0x08
+#define NXDN_MSG_VCALL_ASSGN	0x04		// RCCH: a voice call assigned to a traffic channel (6.4.1)
 #define NXDN_MSG_IDLE		0x10
+#define NXDN_MSG_DISC		0x11		// disconnect: on a traffic channel, the call is over
+#define NXDN_MSG_SITE_INFO	0x18
+#define NXDN_MSG_SRV_INFO	0x19
+#define NXDN_MSG_CCH_INFO	0x1A
+#define NXDN_MSG_ADJ_SITE_INFO	0x1B
 // Call type (6.5.x)
 #define NXDN_CALL_BROADCAST	0
 #define NXDN_CALL_GROUP		1		// conference group call
@@ -114,10 +124,16 @@ bool nxdn_vcall_parse(const uint8_t *msg, nxdn_vcall_t *v);
 static inline uint8_t nxdn_msg_type(const uint8_t *msg) { return msg[0] & 0x3F; }
 
 // ── Frame fields. hard: the frame (NXDN_FRAME_BYTES), soft: one value per symbol (AIR_SOFT_OUTER at +3) or NULL ──
-// The decoders' memory, the caller's: the Viterbi decisions and the depunctured soft bits of a FACCH1, the longest
+// The decoders' memory, the caller's: the Viterbi decisions and the depunctured soft bits of the longest channel
+// decoded (a FACCH1; with trunking the CAC, 175 bits)
+#if CONFIG_NXDN_TRUNK
+#define NXDN_FEC_IN_BITS	175
+#else
+#define NXDN_FEC_IN_BITS	96
+#endif
 typedef struct {
-	uint16_t dec[96];
-	int8_t soft[192];
+	uint16_t dec[NXDN_FEC_IN_BITS];
+	int8_t soft[2 * NXDN_FEC_IN_BITS];
 } nxdn_fec_work_t;
 
 // FSW and LICH; the rest of the frame is left as it was
@@ -131,6 +147,14 @@ int nxdn_sacch_get(const uint8_t *hard, const int8_t *soft, nxdn_fec_work_t *w, 
 void nxdn_facch1_put(uint8_t *frame, uint8_t half, const uint8_t in[NXDN_FACCH1_BYTES]);
 int nxdn_facch1_get(const uint8_t *hard, const int8_t *soft, uint8_t half, nxdn_fec_work_t *w,
 		    uint8_t out[NXDN_FACCH1_BYTES]);
+#if CONFIG_NXDN_TRUNK
+// The outbound CAC (4.5.1.1): SR (octet 0) and 144 bits of layer 3 (octets 1-18). Three null bits follow them under
+// the CRC-16; they are written 0 and not checked
+#define NXDN_CAC_BYTES		19
+#define NXDN_CAC_MSG_BYTES	18
+void nxdn_cac_put(uint8_t *frame, const uint8_t in[NXDN_CAC_BYTES]);
+int nxdn_cac_get(const uint8_t *hard, const int8_t *soft, nxdn_fec_work_t *w, uint8_t out[NXDN_CAC_BYTES]);
+#endif
 // n = 0..3. The 72 bits as on air, descrambled: their FEC is the voice path's (docs/spec/nxdn.md 5)
 void nxdn_vch_put(uint8_t *frame, uint8_t n, const uint8_t in[NXDN_EHR_BYTES]);
 void nxdn_vch_get(const uint8_t *hard, uint8_t n, uint8_t out[NXDN_EHR_BYTES]);
@@ -152,6 +176,12 @@ typedef struct {
 	int16_t rssi_dbm;
 	const uint8_t *hard;	// the frame as on air
 	const int8_t *soft;	// or NULL
+#if CONFIG_NXDN_TRUNK
+	// An outbound control channel frame (lich's RF channel type RCCH): its CAC, and the bits its decoder corrected
+	// (-1: the CRC failed). sacch_errs is -1 then
+	int8_t cac_errs;
+	const uint8_t *cac;
+#endif
 } nxdn_rx_frame_t;
 
 typedef struct {
@@ -167,6 +197,12 @@ typedef struct {
 	uint8_t coasted;	// frames in a row placed without a LICH
 	nxdn_fec_work_t work;	// the decoders' memory (the call layer's too)
 	uint32_t ran_rejects;	// frames of another RAN dropped
+#if CONFIG_NXDN_TRUNK
+	bool trunk;		// a trunked system's channel: outbound control channel (RCCH) and traffic channel (RTCH)
+				// frames are taken too
+	int8_t cur_cac_errs;
+	uint8_t cur_cac[NXDN_CAC_BYTES];
+#endif
 } nxdn_rx_t;
 
 extern const air_mode_t nxdn_air_mode;		// 4800 bit/s (2400 symbols/s, 6.25 kHz channel)
@@ -190,6 +226,10 @@ typedef struct {
 	void (*update)(const nxdn_call_t *c, void *ctx);	// a field changed
 	void (*voice)(const uint8_t ehr[NXDN_EHR_BYTES], void *ctx);
 	void (*end)(void *ctx);
+#if CONFIG_NXDN_TRUNK
+	// An outbound control channel frame's CAC (errs -1: its CRC failed, cac as decoded)
+	void (*cac)(const uint8_t cac[NXDN_CAC_BYTES], int errs, void *ctx);
+#endif
 } nxdn_call_sink_t;
 
 typedef struct {

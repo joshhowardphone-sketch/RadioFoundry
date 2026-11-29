@@ -26,6 +26,13 @@ typedef struct {
 	// Resolve a key when a call needs it. Zero means unavailable.
 	uint16_t (*traffic_key)(uint8_t system, uint8_t cipher, uint8_t id, void *ctx);
 #endif
+#if CONFIG_NXDN_TRUNK
+	// A trunked channel (cfg.trunk), from the provider's task: an outbound control channel frame's CAC (errs -1: its
+	// CRC failed), and every call on a traffic channel whether played or not (its fields as they fill in; NULL when
+	// it ends): what the trunking follower watches
+	void (*rx_cac)(const uint8_t cac[NXDN_CAC_BYTES], int errs, void *ctx);
+	void (*rx_call)(const nxdn_call_t *c, void *ctx);
+#endif
 } nxdn_engine_hooks_t;
 
 typedef struct {
@@ -46,6 +53,9 @@ typedef struct {
 	uint8_t system;		// traffic-key system for this channel
 #endif
 	const uint8_t *silence;	// a voice frame of silence (NXDN_EHR_BYTES), from the vocoder
+#if CONFIG_NXDN_TRUNK
+	bool trunk;		// a trunked system's channel: control channel frames and traffic channel (RTCH) calls
+#endif
 } nxdn_engine_cfg_t;
 
 typedef struct {

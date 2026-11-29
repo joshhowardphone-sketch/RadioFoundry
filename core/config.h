@@ -352,6 +352,11 @@
 #ifndef CONFIG_NXDN_SCRAMBLER
 #define CONFIG_NXDN_SCRAMBLER		0
 #endif
+// NXDN Type-C trunked receive: the control channel's CAC decoded, voice channel assignments followed for chosen groups
+// (core/nxdn/nxdn_follow.c, docs/spec/nxdn-trunking.md). Receive only
+#ifndef CONFIG_NXDN_TRUNK
+#define CONFIG_NXDN_TRUNK		0
+#endif
 #ifndef CONFIG_AIR
 #define CONFIG_AIR			(CONFIG_P25 || CONFIG_NXDN)
 #endif
@@ -586,6 +591,9 @@
 #endif
 #if CONFIG_P25_TRUNK && !CONFIG_P25
 #error "CONFIG_P25_TRUNK needs CONFIG_P25"
+#endif
+#if CONFIG_NXDN_TRUNK && !CONFIG_NXDN
+#error "CONFIG_NXDN_TRUNK needs CONFIG_NXDN"
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"
