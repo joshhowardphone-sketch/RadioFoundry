@@ -132,8 +132,8 @@ One task at a time runs the follower without a lock, as P25's (each sets its own
 the provider's task drops a CAC or call it can't hand over (`trunk_skips`). Memory: the follower, its configuration
 and the system read, about 1.6 KB of RAM beside the engine.
 
-What the user sees (`radio_nxdn_view_t.trunk`): Home's talk line says "Finding system" while hunting, "RX only" on the
-control channel, and "Following TG 5599" (or "ID") on a traffic channel, the assignment's group until the call's own
+What the user sees (`radio_nxdn_view_t.trunk`): Home's talk line says "Finding system" while hunting, "Control channel" on
+the control channel ("RX only" means the follower isn't running), and "Following TG 5599" (or "ID") on a traffic channel, the assignment's group until the call's own
 fields are in. The channel numbers learned are RAM only (`radio_nxdn_trunk_chans`).
 
 ## 7. Tests
