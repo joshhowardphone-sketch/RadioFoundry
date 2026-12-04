@@ -2408,5 +2408,14 @@
  "editor.sig.play": "Play",
  "editor.sig.roll": "The chain as pitch over time, {ms} ms",
  "editor.sig.no_audio": "No audio here",
- "editor.sig.empty": "No steps: the standard sound"
+ "editor.sig.empty": "No steps: the standard sound",
+ "editor.mode_name.NXDN_TRUNK": "NXDN Type-C Trunking",
+ "editor.nxdnt.system": "System code",
+ "editor.nxdnt.system_help": "The system code in the control channel's location ID (RadioReference shows it as the system ID in decimal). Blank or * takes any system.",
+ "editor.nxdnt.no_learn": "Only the channel numbers entered",
+ "editor.nxdnt.no_learn_help": "Off: a call on a channel number not entered is looked for on the system's other frequencies, and the number is learned. On: such calls are not followed.",
+ "editor.modes.class.nxdn_channels": "System frequencies",
+ "editor.modes.class.nxdn_channels_help": "Every frequency of the site. Tick Control on the control channels, tried top to bottom. Channel no.: the number the control channel assigns, 0 when not known (the radio finds it).",
+ "editor.modes.add_nxdn_channels": "Add frequency",
+ "editor.problem.nxdnt_chan_twice": "Two frequencies have the same channel number."
 }

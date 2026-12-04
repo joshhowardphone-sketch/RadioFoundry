@@ -11,6 +11,7 @@ channel of kind 4 where the build has `CONFIG_NXDN` and the board's air interfac
 | Id | Kind | System type |
 |---|---|---|
 | 4 | NXDN conventional | 4 (optional) |
+| 6 | NXDN Type-C trunked | 6 |
 
 ## 1. Radio-wide record (kind 4)
 
@@ -99,3 +100,34 @@ configured key and puts its cipher and ID in the VCALL. A listen-only system sti
 A zone share carries an NXDN channel's tag as it is ([zone-share.md](zone-share.md) 4.2): the block is 3 octets, inside
 the share's limit of 64. The length is 5 with a transmit key selected. The tag can carry the selected key ID,
 but zone sharing does not carry NXDN traffic-key records.
+
+## 5. Type-C trunked system (type 6)
+
+Read by the trunking follower ([nxdn-trunking.md](nxdn-trunking.md) 6). The generic header
+([channel-modes.md](channel-modes.md) 7.1) with identity length 3. The radio never transmits on it, whatever flag bit 1
+says. The own ID is this radio's unit ID for individual calls, 0 = the channel's, else the radio-wide one (1).
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 3 | System code of the location ID (TS 1-A 6.5.2), little endian; 0xFFFFFF = any |
+| 3 | 1 | The control channel's RAN, 0-63; 0 = any |
+| 4 | 1 | Options: bit 0 4800 bit/s (clear: 9600); bit 1 only the channel numbers entered (nothing learned or probed). Bits 2-7: 0 |
+| 5 | 1 | Hang time on a traffic channel after a call in seconds, 0 = 1.5 s |
+
+### 5.1 Frequencies
+
+Generic entries of class 0 ([channel-modes.md](channel-modes.md) 7.2), group 0xFF: every frequency of the site. Flag
+bit 0 set: a control channel, tried in entry order (the first the primary). Body: the channel number (2: 1-1023, 0 =
+not known), RX Hz (4), TX Hz (4, not read). Up to 8 control channels, 32 frequencies and 32 channel numbers are read.
+
+## 6. Type-C trunked channel (kind 6)
+
+The tag names the system; transmit is never allowed. The parameter block:
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | Bit 0: follow every group of the system. Bits 1-7: 0 |
+
+The groups followed are the record's contact (a group, or 65535 for the all-call contact) and the group contacts of
+its RX group list, up to 16. With none and bit 0 clear, every group is followed. The record's frequencies are not used:
+the system's are.

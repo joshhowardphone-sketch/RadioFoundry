@@ -30,8 +30,13 @@ const char *build_start_now(void) { return lang_code(lang_find(0)); }
 #elif CONFIG_P25
 #define P25_FEATURES	"P25,"
 #endif
+#if CONFIG_NXDN_TRUNK
+#define NXDN_FEATURES	"NXDN,NXDN_TRUNK,"
+#elif CONFIG_NXDN
+#define NXDN_FEATURES	"NXDN,"
+#endif
 #if CONFIG_P25 && CONFIG_NXDN
-static const char modes_both[] = P25_FEATURES "NXDN,";
+static const char modes_both[] = P25_FEATURES NXDN_FEATURES;
 #endif
 
 static const char features[] =
@@ -229,11 +234,11 @@ const char *build_modes_now(void)
 #if CONFIG_P25 && CONFIG_NXDN
 	bool p25 = radio_p25_fits(), nxdn = radio_nxdn_fits();
 
-	return p25 && nxdn ? modes_both : p25 ? P25_FEATURES : nxdn ? "NXDN," : "";
+	return p25 && nxdn ? modes_both : p25 ? P25_FEATURES : nxdn ? NXDN_FEATURES : "";
 #elif CONFIG_P25
 	return radio_p25_fits() ? P25_FEATURES : "";
 #elif CONFIG_NXDN
-	return radio_nxdn_fits() ? "NXDN," : "";
+	return radio_nxdn_fits() ? NXDN_FEATURES : "";
 #else
 	return "";
 #endif

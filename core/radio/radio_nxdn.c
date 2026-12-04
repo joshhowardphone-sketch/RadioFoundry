@@ -17,6 +17,10 @@
 #if CONFIG_P25 && !defined(HAL_VOCODER_LEND_BYTES)
 #include "radio/radio_p25.h"
 #endif
+#if CONFIG_NXDN_TRUNK
+#include "hal_time.h"
+#include "nxdn/nxdn_follow.h"
+#endif
 
 // The 72-bit voice frame NXDN carries is the one the DMR side's voice path takes and gives (nxdn.md 5): the
 // standard's second FEC test frame (7.2.1) is the DMR side's AMBE+2 silence frame
@@ -40,6 +44,26 @@ static radio_nxdn_stats_t stats;
 static nxdn_call_stats_t call_base;	// the call layer's counters already counted (they restart with the engine)
 static air_session_stats_t air_base;
 static uint32_t rx_calls_base, tx_calls_base, filler_base, rejects_base;
+#if CONFIG_NXDN_TRUNK
+// A trunked channel's state (nxdn-trunking.md 6): the follower beside the engine
+typedef struct {
+	nxdn_follow_t f;
+	nxdn_follow_cfg_t cfg;
+	nxdn_trunk_cfg_t l;		// the system as read from the codeplug
+	nxdn_follow_chan_t chan[NXDN_CP_TCHAN_MAX];
+	volatile uint8_t in_prov, in_radio;	// one task at a time inside the follower (enter, leave)
+	volatile uint8_t want, done;	// retunes asked and carried out
+	uint32_t hz;
+	uint8_t what;
+	uint16_t id;
+	bool owed;			// a retune carried out, the follower not told yet
+	uint8_t system;			// the codeplug system it runs
+	uint32_t saved;			// learned channel table entries kept in the codeplug (or that couldn't be)
+} nxdn_trunk_t;
+
+static nxdn_trunk_t tr;
+static bool trunk;			// the engine runs a trunked channel
+#endif
 
 void radio_nxdn_init(void)
 {
@@ -75,7 +99,11 @@ bool radio_nxdn_fits(void)
 
 bool radio_nxdn_take(channel_t *ch)
 {
-	if (ch->kind != CODEPLUG_KIND_NXDN || !radio_nxdn_fits() || radio_listen_band(ch->rx_hz))
+	bool kind = ch->kind == CODEPLUG_KIND_NXDN;
+#if CONFIG_NXDN_TRUNK
+	kind = kind || ch->kind == CODEPLUG_KIND_NXDN_TRUNK;
+#endif
+	if (!kind || !radio_nxdn_fits() || radio_listen_band(ch->rx_hz))
 		return false;
 	ch->mode = RADIO_MODE_NXDN;
 	ch->bw = RADIO_BW_12K5;
@@ -89,6 +117,10 @@ bool radio_nxdn_receives(const channel_t *ch, uint16_t number)
 
 	if (slow == fast)
 		return slow != 0;	// the rate doesn't matter: no channel record to read
+#if CONFIG_NXDN_TRUNK
+	if (ch->kind == CODEPLUG_KIND_NXDN_TRUNK)
+		return (slow | fast) != 0;	// the system's rate: read when the channel begins
+#endif
 	return (number != 0 && nxdn_conv_load(number, ch, &cc) ? cc.conv.rate9600 : set.rate9600) ? fast != 0 : slow != 0;
 }
 
@@ -102,6 +134,19 @@ static void params(const channel_t *ch, uint16_t number, nxdn_engine_cfg_t *c)
 	c->silence = dmr_ambe_silence;
 #if CONFIG_NXDN_SCRAMBLER
 	c->system = CODEPLUG_SYSTEM_NONE;
+#endif
+#if CONFIG_NXDN_TRUNK
+	// A trunked channel (nxdn-trunking.md 6): the system's rate and RAN; receive only; the follower sets the squelch
+	if (number != 0 && ch->kind == CODEPLUG_KIND_NXDN_TRUNK && nxdn_trunk_load(number, ch, &tr.l)) {
+		c->rate9600 = (tr.l.sys.options & NXDN_TSYS_4800) == 0;
+		c->rx_ran = c->tx_ran = tr.l.sys.ran;
+		c->unit_id = tr.l.unit_id ? tr.l.unit_id : 1u;
+		c->tx_call_type = NXDN_CALL_GROUP;
+		c->tx_dst = tr.l.ngroups ? tr.l.groups[0] : 1u;
+		c->tx_inhibit = true;
+		c->trunk = true;
+		return;
+	}
 #endif
 	if (number != 0 && nxdn_conv_load(number, ch, &cc)) {
 		// Selective: the channel's group, all and unit calls to us; a channel that calls a unit or all keeps the
@@ -186,7 +231,192 @@ static const nxdn_engine_hooks_t voice_hooks = {
 #if CONFIG_NXDN_SCRAMBLER
 	v_key,
 #endif
+#if CONFIG_NXDN_TRUNK
+	NULL, NULL,	// rx_cac, rx_call: the radio core does not run trunked NXDN yet (docs/spec/nxdn-trunking.md 6)
+#endif
 };
+
+#if CONFIG_NXDN_TRUNK
+// ── A trunked channel (docs/spec/nxdn-trunking.md 6): the follower beside the engine. Its CAC and calls come in the
+// provider's task, its ticks and the retunes it asks for are the radio task's ──
+static volatile uint8_t tview_seq;
+static nxdn_follow_view_t tview;	// the radio task's copy, for any task
+
+// One task at a time inside the follower, without a lock (as radio_p25.c's): each says it is in, then looks for the
+// other; the one that finds the other in leaves again. The provider's drops that CAC or call (the control channel
+// repeats itself), the radio task's tick waits for its next
+static bool enter(volatile uint8_t *mine, const volatile uint8_t *other)
+{
+	*mine = 1;
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	if (*other) {
+		*mine = 0;
+		return false;
+	}
+	return true;
+}
+
+static void leave(volatile uint8_t *mine)
+{
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	*mine = 0;
+}
+
+static void t_cac(const uint8_t cac[NXDN_CAC_BYTES], int errs, void *ctx)
+{
+	(void)ctx;
+	if (!trunk || !enter(&tr.in_prov, &tr.in_radio)) {
+		stats.trunk_skips++;
+		return;
+	}
+	nxdn_follow_cac(&tr.f, cac, errs, hal_millis());
+	leave(&tr.in_prov);
+}
+
+static void t_call(const nxdn_call_t *c, void *ctx)
+{
+	(void)ctx;
+	if (!trunk || !enter(&tr.in_prov, &tr.in_radio)) {
+		stats.trunk_skips++;
+		return;
+	}
+	nxdn_follow_call(&tr.f, c, hal_millis());
+	leave(&tr.in_prov);
+}
+
+static const nxdn_engine_hooks_t trunk_hooks = {
+	v_start, NULL, v_voice, v_end, v_tx,
+#if CONFIG_NXDN_SCRAMBLER
+	v_key,
+#endif
+	t_cac, t_call,
+};
+
+// The follower's tune hook (inside it, from either task): the request for the radio task, the frequency first
+static void t_tune(uint32_t hz, uint8_t what, uint16_t id, void *ctx)
+{
+	(void)ctx;
+	tr.hz = hz;
+	tr.what = what;
+	tr.id = id;
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	tr.want++;
+}
+
+static const nxdn_follow_hooks_t follow_hooks = { t_tune };
+
+// The follower's configuration from the system read (nxdn-trunking.md 6)
+static void trunk_cfg(void)
+{
+	nxdn_follow_cfg_t *c = &tr.cfg;
+	const nxdn_trunk_cfg_t *l = &tr.l;
+
+	memset(c, 0, sizeof(*c));
+	c->rate9600 = (l->sys.options & NXDN_TSYS_4800) == 0;
+	c->system = l->sys.system == NXDN_CP_SYSTEM_ANY ? NXDN_FOLLOW_SYSTEM_ANY : l->sys.system;
+	if (l->follow_all || l->ngroups == 0)
+		c->flags |= NXDN_FOLLOW_ALL_GROUPS;
+	if (l->sys.options & NXDN_TSYS_NO_LEARN)
+		c->flags |= NXDN_FOLLOW_NO_LEARN;
+	c->unit_id = l->unit_id;
+	c->ngroups = l->ngroups;
+	c->groups = l->groups;
+	c->ncc = l->ncc;
+	c->cc_hz = l->cc_hz;
+	c->nsite = l->nsite;
+	c->site_hz = l->site_hz;
+	for (uint8_t i = 0; i < l->nchan; i++)
+		tr.chan[i] = (nxdn_follow_chan_t){ .chan = l->chan_no[i], .hz = l->chan_hz[i] };
+	c->nchan = l->nchan;
+	c->chan = tr.chan;
+	c->hang_ms = (uint32_t)l->sys.hang_s * 1000u;
+}
+
+// Radio task: a channel number the follower learned goes into the codeplug's frequency entry, so the next start has
+// it (nxdn-trunking.md 6). One per poll, only while on the control channel: a flash write may take a while, and no
+// call plays then
+static void trunk_keep(void)
+{
+	nxdn_follow_chan_t t[NXDN_FOLLOW_CHANS];
+	uint32_t learned;
+	uint8_t n;
+
+	if (tview.state != NXDN_FOLLOW_CONTROL)
+		return;
+	n = nxdn_follow_chans(&tr.f, t, NXDN_FOLLOW_CHANS, &learned);
+	for (uint8_t i = 0; i < n; i++) {
+		uint32_t bit = 1u << i;
+
+		if (!(learned & bit) || (tr.saved & bit))
+			continue;
+		tr.saved |= bit;
+		if (!nxdn_trunk_save_chan(tr.system, t[i].hz, t[i].chan))
+			stats.trunk_keep_fails++;
+		return;
+	}
+}
+
+// Radio task: a retune the follower asked is carried out (the receiver, the engine's squelch for the call), then the
+// follower is told and ticked, and the copy of its view made. Every poll
+static void trunk_service(void)
+{
+	static const subtone_t no_tone = { TONE_NONE, 0 };
+	uint32_t now = hal_millis();
+
+	if (tr.done != tr.want) {
+		uint8_t want = tr.want;
+
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		uint32_t hz = tr.hz;
+		nxdn_engine_cfg_t c = eng->cfg;
+
+		// A group call (and the probe for one) plays only that group; an individual call, calls to us
+		c.rx_gid = tr.what == NXDN_FOLLOW_TUNE_GROUP || tr.what == NXDN_FOLLOW_TUNE_PROBE_GROUP ? tr.id :
+			   tr.what == NXDN_FOLLOW_TUNE_CONTROL ? 0u : (uint16_t)NXDN_ID_ALL;
+		tr.done = want;
+		// A frequency the radio can't receive stays untuned: the follower hears nothing there and moves on
+		if (hz != 0 && board_in_band(hz, false) && !radio_listen_band(hz))
+			board.radio->rx(hz, RADIO_BW_12K5, &no_tone);
+		else
+			stats.trunk_untuned++;
+		stats.trunk_retunes++;
+		nxdn_engine_set(eng, &c);
+		nxdn_engine_retuned(eng);
+		tr.owed = true;
+	}
+	if (!enter(&tr.in_radio, &tr.in_prov))
+		return;
+	if (tr.owed) {
+		tr.owed = false;
+		nxdn_follow_retuned(&tr.f, now);
+	}
+	nxdn_follow_tick(&tr.f, now);
+	leave(&tr.in_radio);
+	trunk_keep();
+	tview_seq++;
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	nxdn_follow_view(&tr.f, &tview);
+	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	tview_seq++;
+}
+
+void radio_nxdn_trunk_view(nxdn_follow_view_t *out)
+{
+	uint8_t seq;
+
+	do {
+		seq = tview_seq;
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		*out = tview;
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+	} while ((seq & 1u) || seq != tview_seq);
+}
+
+uint8_t radio_nxdn_trunk_chans(nxdn_follow_chan_t *out, uint8_t max, uint32_t *learned)
+{
+	return trunk ? nxdn_follow_chans(&tr.f, out, max, learned) : 0;
+}
+#endif
 
 // The encoder runs from the header on, so the first voice frames are ready when the engine asks
 static void voice_tx(bool on)
@@ -227,7 +457,23 @@ bool radio_nxdn_begin(const channel_t *ch, uint16_t number)
 		return false;
 	}
 	ambeVoiceStart();	// before the engine: its first call may come at once
+#if CONFIG_NXDN_TRUNK
+	if (cfg.trunk) {
+		// The follower first (its first tune is asked from here, carried out at the first poll), then the engine
+		trunk_cfg();
+		tr.in_prov = tr.in_radio = 0;
+		tr.want = tr.done = 0;
+		tr.owed = false;
+		tr.system = ch->system;
+		tr.saved = 0;
+		nxdn_follow_begin(&tr.f, &tr.cfg, &follow_hooks, NULL, hal_millis());
+		trunk = true;
+	}
+	if (!nxdn_engine_begin(eng, board.air, &cfg, cfg.trunk ? &trunk_hooks : &voice_hooks, NULL)) {
+		trunk = false;
+#else
 	if (!nxdn_engine_begin(eng, board.air, &cfg, &voice_hooks, NULL)) {
+#endif
 		ambeVoiceStop();
 		eng = NULL;
 		stats.begin_fails++;
@@ -246,6 +492,17 @@ void radio_nxdn_end(void)
 	nxdn_engine_end(eng);	// the provider closed: no hook runs after this
 	ambeVoiceStop();
 	eng = NULL;
+#if CONFIG_NXDN_TRUNK
+	if (trunk) {
+		trunk = false;
+		nxdn_follow_end(&tr.f);
+		tview_seq++;
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		memset(&tview, 0, sizeof(tview));
+		__atomic_signal_fence(__ATOMIC_SEQ_CST);
+		tview_seq++;
+	}
+#endif
 }
 
 bool radio_nxdn_running(void)
@@ -265,6 +522,10 @@ void radio_nxdn_apply(const channel_t *ch, uint16_t number)
 
 	if (eng == NULL || nxdn_engine_tx_state(eng) != AIR_TX_IDLE)
 		return;
+#if CONFIG_NXDN_TRUNK
+	if (trunk)
+		return;		// the follower owns the squelch and the frequency
+#endif
 	params(ch, number, &cfg);
 	if (cfg.rate9600 != eng->cfg.rate9600) {
 		radio_nxdn_begin(ch, number);	// the mode is the session's: a new rate is a new session
@@ -352,6 +613,10 @@ bool radio_nxdn_poll(radio_nxdn_view_t *v)
 		n.flags = 0;
 		n.tx = AIR_TX_IDLE;
 	} else {
+#if CONFIG_NXDN_TRUNK
+		if (trunk)
+			trunk_service();
+#endif
 		nxdn_engine_view(eng, &ev);
 		count(&ev);
 		memset(&n, 0, sizeof(n));
@@ -372,6 +637,22 @@ bool radio_nxdn_poll(radio_nxdn_view_t *v)
 		n.src = ev.rx.have_vcall ? ev.rx.vcall.src : 0;
 		n.dst = ev.rx.have_vcall ? ev.rx.vcall.dst : 0;
 		n.emergency = ev.rx_active && ev.rx.have_vcall && (ev.rx.vcall.cc_opt & NXDN_CC_EMERGENCY) != 0;
+#if CONFIG_NXDN_TRUNK
+		if (trunk) {
+			uint8_t st = tview.state;
+
+			n.trunk = st == NXDN_FOLLOW_HUNT ? RADIO_NXDN_TRUNK_HUNT :
+				  st == NXDN_FOLLOW_CONTROL ? RADIO_NXDN_TRUNK_CONTROL :
+				  st == NXDN_FOLLOW_VOICE || st == NXDN_FOLLOW_PROBE ? RADIO_NXDN_TRUNK_VOICE :
+				  RADIO_NXDN_TRUNK_OFF;
+			// On the traffic channel before the call's fields are in: the assignment's
+			if (n.trunk == RADIO_NXDN_TRUNK_VOICE && !ev.rx_active) {
+				n.dst = tview.dst;
+				if (tview.unit_call)
+					n.flags |= RADIO_NXDN_UNIT;
+			}
+		}
+#endif
 	}
 	settings_view(&n);
 	bool changed = memcmp(&n, v, sizeof(n)) != 0;
