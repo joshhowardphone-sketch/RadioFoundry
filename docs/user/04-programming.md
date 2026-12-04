@@ -235,11 +235,15 @@ listens: it never transmits on it.
 
 The control channel names traffic channels by number, not frequency. A number left 0 is found by the radio: the first
 call on it is looked for on the site's other frequencies, so it starts late; later calls on it are followed at once.
-The numbers learned are kept until the radio is turned off.
+The radio writes each number it learns into the system's frequency list, so it has them after a restart and the
+editor shows them at the next read. A number you entered is never changed.
 
 **NXDN trunked channel:** pick the **System**, the group (**TX contact**) and more groups in the **RX group list**.
 **Follow every group of the system** follows every group's calls; with no group at all the channel follows every
 group too. Individual calls to or from the channel's **Own ID** are followed as well. The channel is receive only.
+A group contact with the same ID names the group on Home ("Following Pike EMS"). Zone scan stops on the channel for
+2.5 s while its control channel is heard, and holds while it follows a call: one trunked channel per site scans
+several sites, mixed with other channels. Dual watch never watches it.
 
 ### Files
 

@@ -8,6 +8,7 @@
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_tag.h"
 #include "codeplug/codeplug_records.h"
+#include "codeplug/codeplug_keys.h"
 
 #if CONFIG_NXDN
 
@@ -196,6 +197,35 @@ bool nxdn_trunk_load(uint16_t number, const channel_t *ch, nxdn_trunk_cfg_t *out
 	if (len < 0)
 		return false;
 	out->follow_all = len >= 1 && (b[0] & NXDN_TCH_FOLLOW_ALL) != 0;
+	return true;
+}
+#endif
+
+#if CONFIG_NXDN_TRUNK
+bool nxdn_trunk_save_chan(uint8_t system, uint32_t hz, uint16_t chan)
+{
+	uint8_t b[24], raw[CODEPLUG_SYS_ENTRY_HDR + 24], now[sizeof raw];
+	codeplug_sys_entry_t e;
+	int at = -1, n;
+
+	if (chan < 1u || chan > 1023u || hz == 0u)
+		return true;
+	while ((n = codeplug_sys_entry_next(&at, system, CODEPLUG_ENTRY_CHANNEL, &e, b, sizeof b)) >= 0) {
+		uint16_t key = (uint16_t)(CODEPLUG_KEY_SYS_CHAN + n);
+		int len;
+
+		if (e.len < 6u || rd32(b, e.len, 2) != hz)
+			continue;
+		if ((b[0] | (b[1] << 8)) != 0)
+			return true;		// a number there already: entered, or learned before
+		len = codeplug_kv_get(key, raw, sizeof raw);
+		if (len < (int)CODEPLUG_SYS_ENTRY_HDR + 6 || len > (int)sizeof raw)
+			return true;
+		memcpy(now, raw, (size_t)len);
+		now[CODEPLUG_SYS_ENTRY_HDR] = (uint8_t)chan;
+		now[CODEPLUG_SYS_ENTRY_HDR + 1] = (uint8_t)(chan >> 8);
+		return codeplug_keys_write_record(key, raw, now, (uint16_t)len);
+	}
 	return true;
 }
 #endif

@@ -57,6 +57,8 @@ typedef struct {
 	uint8_t what;
 	uint16_t id;
 	bool owed;			// a retune carried out, the follower not told yet
+	uint8_t system;			// the codeplug system it runs
+	uint32_t saved;			// learned channel table entries kept in the codeplug (or that couldn't be)
 } nxdn_trunk_t;
 
 static nxdn_trunk_t tr;
@@ -115,6 +117,10 @@ bool radio_nxdn_receives(const channel_t *ch, uint16_t number)
 
 	if (slow == fast)
 		return slow != 0;	// the rate doesn't matter: no channel record to read
+#if CONFIG_NXDN_TRUNK
+	if (ch->kind == CODEPLUG_KIND_NXDN_TRUNK)
+		return (slow | fast) != 0;	// the system's rate: read when the channel begins
+#endif
 	return (number != 0 && nxdn_conv_load(number, ch, &cc) ? cc.conv.rate9600 : set.rate9600) ? fast != 0 : slow != 0;
 }
 
@@ -326,6 +332,30 @@ static void trunk_cfg(void)
 	c->hang_ms = (uint32_t)l->sys.hang_s * 1000u;
 }
 
+// Radio task: a channel number the follower learned goes into the codeplug's frequency entry, so the next start has
+// it (nxdn-trunking.md 6). One per poll, only while on the control channel: a flash write may take a while, and no
+// call plays then
+static void trunk_keep(void)
+{
+	nxdn_follow_chan_t t[NXDN_FOLLOW_CHANS];
+	uint32_t learned;
+	uint8_t n;
+
+	if (tview.state != NXDN_FOLLOW_CONTROL)
+		return;
+	n = nxdn_follow_chans(&tr.f, t, NXDN_FOLLOW_CHANS, &learned);
+	for (uint8_t i = 0; i < n; i++) {
+		uint32_t bit = 1u << i;
+
+		if (!(learned & bit) || (tr.saved & bit))
+			continue;
+		tr.saved |= bit;
+		if (!nxdn_trunk_save_chan(tr.system, t[i].hz, t[i].chan))
+			stats.trunk_keep_fails++;
+		return;
+	}
+}
+
 // Radio task: a retune the follower asked is carried out (the receiver, the engine's squelch for the call), then the
 // follower is told and ticked, and the copy of its view made. Every poll
 static void trunk_service(void)
@@ -362,6 +392,7 @@ static void trunk_service(void)
 	}
 	nxdn_follow_tick(&tr.f, now);
 	leave(&tr.in_radio);
+	trunk_keep();
 	tview_seq++;
 	__atomic_signal_fence(__ATOMIC_SEQ_CST);
 	nxdn_follow_view(&tr.f, &tview);
@@ -433,6 +464,8 @@ bool radio_nxdn_begin(const channel_t *ch, uint16_t number)
 		tr.in_prov = tr.in_radio = 0;
 		tr.want = tr.done = 0;
 		tr.owed = false;
+		tr.system = ch->system;
+		tr.saved = 0;
 		nxdn_follow_begin(&tr.f, &tr.cfg, &follow_hooks, NULL, hal_millis());
 		trunk = true;
 	}

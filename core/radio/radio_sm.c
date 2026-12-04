@@ -4604,6 +4604,12 @@ static void dmr_end(radio_sm_t *sm) { (void)sm; }
 static bool scan_listens(const channel_t *ch, uint16_t number)
 {
 	(void)number;
+#if CONFIG_NXDN_TRUNK
+	// An NXDN trunked channel is a stop: its control channel decides it (scan_service), holding while it follows a call
+	if (!parked(ch) && ch->kind == CODEPLUG_KIND_NXDN_TRUNK) {
+		return radio_nxdn_receives(ch, number);
+	}
+#endif
 	if (parked(ch) || codeplug_kind_trunked(ch->kind)) {
 		return false;
 	}
@@ -4682,8 +4688,9 @@ static const zone_t *dual_read(const radio_sm_t *sm, const radio_dual_ref_t *r, 
 #else
 	(void)buf;
 #endif
+	// Dual watch alternates too fast for a trunked channel's control channel: never one of its two
 	return z != NULL && r->pos < z->count && channel_read(z->channels[r->pos], ch) &&
-	       scan_listens(ch, z->channels[r->pos]) ? z : NULL;
+	       !codeplug_kind_trunked(ch->kind) && scan_listens(ch, z->channels[r->pos]) ? z : NULL;
 }
 
 static bool dual_ok(const radio_sm_t *sm, const radio_dual_ref_t *r)
@@ -4973,7 +4980,8 @@ static int scan_twin_pos(const radio_sm_t *sm, uint16_t fm, uint16_t from)
 	for (uint16_t pos = from; pos < sm->zone.count; pos++) {
 		channel_t ch;
 		if (pos == fm || scan_pos_skipped(&sm->scan, pos) || !channel_read(sm->zone.channels[pos], &ch) ||
-		    ch.scan_skip || ch.rx_hz != sm->view.ch.rx_hz || !scan_listens(&ch, sm->zone.channels[pos])) {
+		    ch.scan_skip || ch.rx_hz != sm->view.ch.rx_hz || codeplug_kind_trunked(ch.kind) ||
+		    !scan_listens(&ch, sm->zone.channels[pos])) {
 			continue;
 		}
 		if ((CONFIG_DMR && ch.mode == RADIO_MODE_DMR) || air_mode(ch.mode)) {
@@ -5396,8 +5404,21 @@ static void scan_service(radio_sm_t *sm, const radio_status_t *st, uint32_t now_
 	{
 		active = sm->view.state == RS_RX && (sm->view.squelch != 0 || carrier);
 	}
-	sc->cfg.probe_ms = dmr ? RADIO_SCAN_DMR_PROBE_MS : air ? RADIO_SCAN_AIR_PROBE_MS :
-			   tone_needed(sm) ? RADIO_SCAN_FM_PROBE_MS : 0;
+#if CONFIG_NXDN_TRUNK
+	// An NXDN trunked stop: its control channel decoded is the carrier, kept for the trunk dwell in case a call it
+	// follows is assigned; following one (or probing for its frequency) holds the stop. No control channel: the dwell
+	bool trunk = air && sm->view.ch.kind == CODEPLUG_KIND_NXDN_TRUNK;
+	if (trunk) {
+		active = sm->view.nxdn.trunk == RADIO_NXDN_TRUNK_VOICE;
+		carrier = sm->view.nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL;
+		sync = false;
+		digital = active || carrier;
+	}
+#else
+	bool trunk = false;
+#endif
+	sc->cfg.probe_ms = trunk ? RADIO_SCAN_NXDNT_DWELL_MS : dmr ? RADIO_SCAN_DMR_PROBE_MS :
+			   air ? RADIO_SCAN_AIR_PROBE_MS : tone_needed(sm) ? RADIO_SCAN_FM_PROBE_MS : 0;
 	sc->cfg.sync_ms = dmr ? RADIO_SCAN_DMR_SYNC_MS : air ? RADIO_SCAN_AIR_SYNC_MS : 0;
 	sc->cfg.carrier_hold_ms = dmr || air ? RADIO_SCAN_DMR_CARRIER_MS : 0;
 	uint8_t was = sc->phase;

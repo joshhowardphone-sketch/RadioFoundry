@@ -66,8 +66,9 @@ typedef struct {
 	uint32_t frames, lich_fail, sacch_fail, facch_fail, voice, voice_held, fec_bits, ran_rejects;	// the call layer's
 	uint32_t rx_chunks, tx_underruns, tx_syms;	// the session's
 	uint32_t begins, begin_fails;	// engine starts, and the ones the provider refused (no provider, no fit, no memory)
-	uint32_t trunk_retunes, trunk_untuned, trunk_skips;	// a trunked channel's: retunes, frequencies out of the
-								// board's bands, CAC or calls dropped while the radio task ran the follower
+	uint32_t trunk_retunes, trunk_untuned, trunk_skips, trunk_keep_fails;	// a trunked channel's: retunes, frequencies out of the
+								// board's bands, CAC or calls dropped while the radio task ran the follower,
+								// learned channel numbers the codeplug couldn't keep
 } radio_nxdn_stats_t;
 
 #if CONFIG_NXDN

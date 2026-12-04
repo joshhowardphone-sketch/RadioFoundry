@@ -98,6 +98,10 @@ typedef struct {
 // Channel number's trunked set-up from its tag, its system and its record ch; false when it isn't a live NXDN trunked
 // channel on a system of that type
 bool nxdn_trunk_load(uint16_t number, const channel_t *ch, nxdn_trunk_cfg_t *out);
+// A channel number learned off air (nxdn-trunking.md 5) kept in the system's frequency entry for hz, when that entry
+// has no number yet (one entered is never replaced). False when the codeplug couldn't be written (another firmware's
+// codeplug, no settings area); true when written or nothing to write. A flash write: the radio task, between calls
+bool nxdn_trunk_save_chan(uint8_t system, uint32_t hz, uint16_t chan);
 #endif
 
 #endif

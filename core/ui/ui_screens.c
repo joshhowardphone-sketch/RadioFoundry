@@ -12,6 +12,7 @@
 #include "cjk_font.h"	// CJK_FONT_H: the line height a CJK language needs (CONFIG_LANG_ZH)
 #include "config.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds: the mode word
+#include "ui_nav.h"		// ui_contact_name: a trunked NXDN call's group by name
 #if CONFIG_DMR_TRUNK
 #include "dmr/trunk/t3_ms.h"	// the engine's states, for the trunked status words
 #endif
@@ -1108,6 +1109,22 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		gfx_text(L->medium, x, base - L->medium->ascent, GLYPH_DOT, ui_col.warn);
 }
 
+#if CONFIG_NXDN_TRUNK
+// A trunked NXDN call's group or unit: its contact's name when the codeplug has one ("TG 2500" otherwise)
+static void nxdn_trunk_target(sbuf_t *b, const radio_nxdn_view_t *n)
+{
+	bool unit = (n->flags & RADIO_NXDN_UNIT) != 0;
+	char name[CODEPLUG_NAME_LEN + 1];
+
+	if (ui_contact_name(n->dst, !unit, name) && name[0] != 0) {
+		sb_str(b, name);
+		return;
+	}
+	sb_str(b, unit ? "ID " : "TG ");
+	sb_u32(b, n->dst, 1);
+}
+#endif
+
 static void draw_talk(const radio_view_t *v, bool label_first)
 {
 #if CONFIG_DMR
@@ -1181,16 +1198,15 @@ static void draw_talk(const radio_view_t *v, bool label_first)
 			c = ui_col.dim;
 		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL && v->nxdn.dst != 0) {
 			// Back on the control channel: the last call followed stays, dimmed, until the next one
-			sb_str(&b, (v->nxdn.flags & RADIO_NXDN_UNIT) != 0 ? "ID " : "TG ");
-			sb_u32(&b, v->nxdn.dst, 1);
+			nxdn_trunk_target(&b, &v->nxdn);
 			c = ui_col.dim;
 		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL) {
 			// "RX only" would read as the engine not running at all (a plain receive-only channel says it too)
 			sb_str(&b, TR(HOME_STATE_P25T_CONTROL, "Control channel"));
 		} else {
 			sb_str(&b, TR(HOME_STATE_P25T_FOLLOW, "Following"));
-			sb_str(&b, (v->nxdn.flags & RADIO_NXDN_UNIT) != 0 ? " ID " : " TG ");
-			sb_u32(&b, v->nxdn.dst, 1);
+			sb_str(&b, " ");
+			nxdn_trunk_target(&b, &v->nxdn);
 		}
 #endif
 	} else if (v->ch.rx_only) {

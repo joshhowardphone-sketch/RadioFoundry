@@ -126,7 +126,9 @@ once. `nxdn_follow_chans` gives the table so the caller can show or keep it.
 | Retune | the `tune` hook records the request; at its next poll the radio task tunes the receiver (12.5 kHz, no tone), sets the engine's group squelch (`rx_gid`: the group for a group call or its probe, 65535 for an individual call, 0 on the control channel), tells the engine, then the follower. A frequency outside the board's receive bands or in a listen-only band is not tuned (`trunk_untuned`) |
 | Timers | the radio task ticks the follower at every poll |
 | PTT | refused, "RX only" (`TXDENY_RX_ONLY`) |
-| Scan, dual watch | never a stop: a trunked kind (`codeplug_kind_trunked`) |
+| Scan | a stop (`scan_listens`): its control channel decoded counts as the carrier, kept for 2.5 s (`RADIO_SCAN_NXDNT_DWELL_MS`) in case a call it follows is assigned; following one, or probing for its frequency, holds the stop. A stop with no control channel goes on after the dwell. A channel per site scans several sites |
+| Dual watch | never one of its two channels: the watch alternates faster than a control channel can be read |
+| Learned channel numbers | kept: each one learned goes into the codeplug's frequency entry for its frequency (`nxdn_trunk_save_chan`) when that entry has none, one per poll while on the control channel. A number entered is never replaced. `trunk_keep_fails` counts the ones the codeplug couldn't take (another firmware's codeplug) |
 
 One task at a time runs the follower without a lock, as P25's (each sets its own flag, then looks at the other's);
 the provider's task drops a CAC or call it can't hand over (`trunk_skips`). Memory: the follower, its configuration
@@ -134,7 +136,8 @@ and the system read, about 1.6 KB of RAM beside the engine.
 
 What the user sees (`radio_nxdn_view_t.trunk`): Home's talk line says "Finding system" while hunting, "Control channel" on
 the control channel ("RX only" means the follower isn't running), then once a call was followed the last call's
-group dimmed ("TG 2500") until the next one, and "Following TG 5599" (or "ID") on a traffic channel, the assignment's group until the call's own
+group dimmed ("TG 2500") until the next one. A group or unit with a contact of the same ID shows the contact's
+name instead, and "Following TG 5599" (or "ID") on a traffic channel, the assignment's group until the call's own
 fields are in. The channel numbers learned are RAM only (`radio_nxdn_trunk_chans`).
 
 ## 7. Tests
@@ -146,8 +149,8 @@ fields are in. The channel numbers learned are RAM only (`radio_nxdn_trunk_chans
 ## 8. Not written
 
 Inbound signaling (registration, group registration, voice requests) and transmit; composite control channels
-(RTCH_C); Type-D (IDAS); adjacent sites and roaming; data calls; keeping learned channel numbers across power off; a
-debug link view of the follower; a radio core host test (`radioCoreTest`) of the trunked channel.
+(RTCH_C); Type-D (IDAS); adjacent sites and roaming; data calls; a debug link view of the follower; a host test of
+the trunked scan stop; a radio core host test (`radioCoreTest`) of the trunked channel.
 
 ## 9. Not confirmed
 
