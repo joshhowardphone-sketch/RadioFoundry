@@ -135,10 +135,10 @@ the provider's task drops a CAC or call it can't hand over (`trunk_skips`). Memo
 and the system read, about 1.6 KB of RAM beside the engine.
 
 What the user sees (`radio_nxdn_view_t.trunk`): Home's talk line says "Finding system" while hunting, "Control channel" on
-the control channel ("RX only" means the follower isn't running), then once a call was followed the last call's
-group dimmed ("TG 2500") until the next one. A group or unit with a contact of the same ID shows the contact's
-name instead, and "Following TG 5599" (or "ID") on a traffic channel, the assignment's group until the call's own
-fields are in. The channel numbers learned are RAM only (`radio_nxdn_trunk_chans`).
+the control channel ("RX only" means the follower isn't running), the followed call's group in full color on a
+traffic channel ("TG 2500", or "ID" for an individual call; the assignment's until the call's own fields are in), and
+once back on the control channel the last call's group dimmed until the next one. A group or unit with a contact of
+the same ID shows the contact's name instead.
 
 ## 7. Tests
 

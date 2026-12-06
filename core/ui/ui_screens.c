@@ -1204,8 +1204,8 @@ static void draw_talk(const radio_view_t *v, bool label_first)
 			// "RX only" would read as the engine not running at all (a plain receive-only channel says it too)
 			sb_str(&b, TR(HOME_STATE_P25T_CONTROL, "Control channel"));
 		} else {
-			sb_str(&b, TR(HOME_STATE_P25T_FOLLOW, "Following"));
-			sb_str(&b, " ");
+			// The call's group alone, bright (the last one stays dimmed after it): "Following" left no room for a
+			// group's name on the line
 			nxdn_trunk_target(&b, &v->nxdn);
 		}
 #endif

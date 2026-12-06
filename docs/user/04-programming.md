@@ -241,7 +241,7 @@ editor shows them at the next read. A number you entered is never changed.
 **NXDN trunked channel:** pick the **System**, the group (**TX contact**) and more groups in the **RX group list**.
 **Follow every group of the system** follows every group's calls; with no group at all the channel follows every
 group too. Individual calls to or from the channel's **Own ID** are followed as well. The channel is receive only.
-A group contact with the same ID names the group on Home ("Following Pike EMS"). Zone scan stops on the channel for
+A group contact with the same ID names the group on Home: bright while the call plays, dimmed after it until the next one. Zone scan stops on the channel for
 2.5 s while its control channel is heard, and holds while it follows a call: one trunked channel per site scans
 several sites, mixed with other channels. Dual watch never watches it.
 
