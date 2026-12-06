@@ -2219,11 +2219,28 @@ static bool air_call(const radio_view_t *v, air_call_t *c)
 	return false;
 }
 
+// A contact's name for a caller or talkgroup, looked up once per ID (the line is drawn every refresh, the contacts
+// are in flash)
+static bool call_name(uint32_t id, bool group, char out[CODEPLUG_NAME_LEN + 1])
+{
+	static uint32_t ids[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
+	static char names[2][CODEPLUG_NAME_LEN + 1];
+	uint8_t i = group ? 1u : 0u;
+
+	if (ids[i] != id) {
+		ids[i] = id;
+		if (!ui_contact_name(id, group, names[i]))
+			names[i][0] = '\0';
+	}
+	memcpy(out, names[i], sizeof names[i]);
+	return out[0] != '\0';
+}
+
 // Why the call isn't played, else who calls and where ("ID 1234 > TG 1", "ID 1234 > Private to 5678"; the ID is
-// missing until the call's link control is read)
+// missing until the call's link control is read). A contact with the ID names the radio or talkgroup
 static void air_call_line(const air_call_t *c, const font_t *f, int y)
 {
-	char buf[64], fit[48];
+	char buf[64], fit[48], name[CODEPLUG_NAME_LEN + 1];
 	sbuf_t b;
 
 	if (!c->played) {
@@ -2238,16 +2255,24 @@ static void air_call_line(const air_call_t *c, const font_t *f, int y)
 		if (c->enc)
 			sb_str(&b, "ENC ");
 		if (with_id) {
-			sb_str(&b, "ID ");
-			sb_u32(&b, c->src, 1);
+			// A private contact with the caller's ID names the radio, a group contact the talkgroup
+			if (call_name(c->src, false, name)) {
+				sb_str(&b, name);
+			} else {
+				sb_str(&b, "ID ");
+				sb_u32(&b, c->src, 1);
+			}
 			sb_str(&b, " " GLYPH_ARROW " ");
 		}
 		if (c->unit) {
 			sb_str(&b, TR(CALL_VALUE_PRIVATE_TO, "Private to "));
+			sb_u32(&b, c->dst, 1);
+		} else if (call_name(c->dst, true, name)) {
+			sb_str(&b, name);
 		} else {
 			sb_str(&b, "TG ");
+			sb_u32(&b, c->dst, 1);
 		}
-		sb_u32(&b, c->dst, 1);
 		if (gfx_text_width(f, buf) <= gfx_width())
 			break;
 	}
