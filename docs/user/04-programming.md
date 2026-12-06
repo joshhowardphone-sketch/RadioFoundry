@@ -133,7 +133,7 @@ Keep a codeplug file for them.
 
 ### P25 and NXDN
 
-Pick **P25**, **P25 Trunking** or **NXDN** in the channel form's **Mode**. Using them on the radio:
+Pick **P25**, **P25 Trunking**, **NXDN** or **NXDN Type-C Trunking** in the channel form's **Mode**. Using them on the radio:
 [Channels, zones and the VFO](07-channels-zones-vfo.md#p25-channels). The talk group is the channel's **TX contact**
 (a group contact) and the RX group list works as on DMR. **Own ID** on a channel overrides the radio's ID for that
 channel.
@@ -220,6 +220,30 @@ plan entry the radio uses the plan the control channel sends.
 **P25 trunked channel:** pick the **System** and the talk group (**TX contact**). **Follow every group of the system**
 follows calls to every talk group, not just the channel's. **Fallback channel** is kept in the codeplug; the radio
 doesn't use it yet and keeps hunting for a control channel. A trunked channel has no frequencies of its own.
+
+**NXDN Type-C Trunking system** (Systems tab): a NEXEDGE-style site with a dedicated control channel. The radio only
+listens: it never transmits on it.
+
+| Field | Meaning |
+|---|---|
+| System code | The system code of the site's location ID, decimal (RadioReference's system ID, for example 337 for `L151`). Blank: any |
+| RX RAN | The control channel's RAN. 0: any |
+| Rate | 9600 or 4800 bit/s |
+| Hold after a call | Seconds on the traffic channel after a call ends, for the next transmission. 0: half a second, which goes back quickly for the reply. Raise it only if the next transmission comes on the same channel without a new assignment |
+| Only the channel numbers entered | On: a call on a channel number not entered is not followed |
+| System frequencies | Every frequency of the site. Tick **Control** on the control channels (tried top to bottom). **Channel no.** is the number the control channel assigns; 0 when not known |
+
+The control channel names traffic channels by number, not frequency. A number left 0 is found by the radio: the first
+call on it is looked for on the site's other frequencies, so it starts late; later calls on it are followed at once.
+The radio writes each number it learns into the system's frequency list, so it has them after a restart and the
+editor shows them at the next read. A number you entered is never changed.
+
+**NXDN trunked channel:** pick the **System**, the group (**TX contact**) and more groups in the **RX group list**.
+**Follow every group of the system** follows every group's calls; with no group at all the channel follows every
+group too. Individual calls to or from the channel's **Own ID** are followed as well. The channel is receive only.
+A group contact with the same ID names the group on Home: bright while the call plays, dimmed after it until the next one. On the call line below, a private contact with a radio's ID names that radio ("Unit 12 → Pike Sheriff" instead of "ID 1234 → TG 6056"). Zone scan stops on the channel for
+2.5 s while its control channel is heard, and holds while it follows a call: one trunked channel per site scans
+several sites, mixed with other channels. Dual watch never watches it.
 
 ### Files
 

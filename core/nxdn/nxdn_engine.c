@@ -55,6 +55,10 @@ static void rx_fields(nxdn_engine_t *e, const nxdn_call_t *c, bool start)
 		e->rx.scramble_key = key_for(e, c->vcall.cipher, c->vcall.key_id);
 	bool play = wanted(e, c) && !c->iv && (c->vcall.cipher == NXDN_CIPHER_NONE || e->rx.scramble_key);
 
+#if CONFIG_NXDN_TRUNK
+	if (e->cfg.trunk && e->hooks.rx_call)
+		e->hooks.rx_call(c, e->ctx);
+#endif
 	view_begin(e);
 	e->view.rx = *c;
 	e->view.rx_active = true;
@@ -114,9 +118,25 @@ static void on_end(void *ctx)
 	if (e->played && e->hooks.rx_end)
 		e->hooks.rx_end(e->ctx);
 	e->played = false;
+#if CONFIG_NXDN_TRUNK
+	if (e->cfg.trunk && e->hooks.rx_call)
+		e->hooks.rx_call(NULL, e->ctx);
+#endif
 }
 
+#if CONFIG_NXDN_TRUNK
+static void on_cac(const uint8_t cac[NXDN_CAC_BYTES], int errs, void *ctx)
+{
+	nxdn_engine_t *e = ctx;
+
+	if (e->cfg.trunk && e->hooks.rx_cac)
+		e->hooks.rx_cac(cac, errs, e->ctx);
+}
+
+static const nxdn_call_sink_t sink = { on_start, on_update, on_voice, on_end, on_cac };
+#else
 static const nxdn_call_sink_t sink = { on_start, on_update, on_voice, on_end };
+#endif
 
 // ── Transmit ──
 // Symbols to the session while its queue has room. A voice frame the encoder has not made yet is waited for as
@@ -179,6 +199,9 @@ bool nxdn_engine_begin(nxdn_engine_t *e, const hal_air_t *air, const nxdn_engine
 	e->ctx = ctx;
 	e->mode = nxdn_engine_mode(cfg->rate9600);
 	nxdn_call_rx_init(&e->rx, cfg->rx_ran, &sink, e);
+#if CONFIG_NXDN_TRUNK
+	e->rx.rx.trunk = cfg->trunk;
+#endif
 	return air_session_open(&e->session, air, e->mode, &e->rx.rx, e->frame, e->soft, NXDN_FRAME_SYMS, &ops, e);
 }
 
@@ -199,6 +222,9 @@ void nxdn_engine_set(nxdn_engine_t *e, const nxdn_engine_cfg_t *cfg)
 	e->cfg = *cfg;
 	e->cfg.rate9600 = rate;		// the mode is the session's: a new rate is a new session
 	e->rx.rx.ran = cfg->rx_ran;
+#if CONFIG_NXDN_TRUNK
+	e->rx.rx.trunk = cfg->trunk;
+#endif
 	e->rx.scramble_key = key_for(e, e->rx.call.vcall.cipher, e->rx.call.vcall.key_id);
 	e->recheck = true;
 }

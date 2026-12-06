@@ -104,8 +104,11 @@ typedef struct {
 	uint8_t period, g2_keep;	// bit k (MSB first of `period`): G2 of input k in the period is sent
 	uint8_t cols;
 	uint16_t sym0;			// its first symbol in the frame
-	uint8_t coded;			// bits on air
+	uint16_t coded;			// bits on air
 } chan_t;
+
+// The longest channel's coder input in bytes (nxdn_fec_work_t sizes the decoder's side)
+#define CHAN_IN_BYTES	((NXDN_FEC_IN_BITS + 7) / 8)
 
 // SACCH (4.5.2, figure 4.5-4): 26 + 6 + 4 = 36 -> 72 -> punctured 111111 / 110110 -> 60, 5 x 12
 static const chan_t sacch = { 26, 6, CRC6_POLY, 6, 0x36, 12, NXDN_SACCH_SYM, 60 };
@@ -121,14 +124,14 @@ static bool g2_kept(const chan_t *c, uint16_t i)
 // punctured stream goes to air position
 static uint16_t ileave(const chan_t *c, uint16_t y)
 {
-	uint8_t rows = (uint8_t)(c->coded / c->cols);
+	uint16_t rows = (uint16_t)(c->coded / c->cols);
 
 	return (uint16_t)((y % c->cols) * rows + y / c->cols);
 }
 
 static void chan_put(const chan_t *c, uint8_t *frame, uint16_t sym0, const uint8_t *data)
 {
-	uint8_t in[12] = { 0 }, enc[24];
+	uint8_t in[CHAN_IN_BYTES] = { 0 }, enc[2 * CHAN_IN_BYTES];
 	uint16_t n = (uint16_t)(c->data_bits + c->crc_width + 4), crc, y = 0;
 
 	for (uint16_t i = 0; i < c->data_bits; i++)
@@ -147,7 +150,7 @@ static void chan_put(const chan_t *c, uint8_t *frame, uint16_t sym0, const uint8
 static int chan_get(const chan_t *c, const uint8_t *hard, const int8_t *soft, uint16_t sym0, nxdn_fec_work_t *w,
 		    uint8_t *data)
 {
-	uint8_t dec[12];
+	uint8_t dec[CHAN_IN_BYTES];
 	uint16_t n = (uint16_t)(c->data_bits + c->crc_width + 4), y = 0, crc;
 	int errs;
 
@@ -186,6 +189,31 @@ int nxdn_facch1_get(const uint8_t *hard, const int8_t *soft, uint8_t half, nxdn_
 {
 	return chan_get(&facch1, hard, soft, NXDN_VCH_SYM(half ? 2 : 0), w, out);
 }
+
+#if CONFIG_NXDN_TRUNK
+#define CRC16_POLY	0x1021	// x16 + x12 + x5 + 1 (CAC, 4.5.5)
+
+// Outbound CAC (4.5.1.1, figure 4.5-1): SR 8 + layer 3 144 + 3 null = 155, CRC-16, 4 tail = 175 -> 350 -> punctured
+// G1 1111111 / G2 1011101 (X4 and X12 of every 14 erased) -> 300, written in rows of 12 and read by columns (25 x 12)
+static const chan_t cac = { 155, 16, CRC16_POLY, 7, 0x5D, 12, NXDN_CAC_SYM, 300 };
+
+void nxdn_cac_put(uint8_t *frame, const uint8_t in[NXDN_CAC_BYTES])
+{
+	uint8_t d[NXDN_CAC_BYTES + 1] = { 0 };
+
+	memcpy(d, in, NXDN_CAC_BYTES);		// the null bits stay 0
+	chan_put(&cac, frame, cac.sym0, d);
+}
+
+int nxdn_cac_get(const uint8_t *hard, const int8_t *soft, nxdn_fec_work_t *w, uint8_t out[NXDN_CAC_BYTES])
+{
+	uint8_t d[NXDN_CAC_BYTES + 1];
+	int errs = chan_get(&cac, hard, soft, cac.sym0, w, d);
+
+	memcpy(out, d, NXDN_CAC_BYTES);
+	return errs;
+}
+#endif
 
 // ── VCH (4.4, 7.2.1): 72 bits in order, scrambled like the rest ──
 void nxdn_vch_put(uint8_t *frame, uint8_t n, const uint8_t in[NXDN_EHR_BYTES])

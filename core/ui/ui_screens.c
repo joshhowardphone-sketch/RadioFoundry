@@ -12,6 +12,7 @@
 #include "cjk_font.h"	// CJK_FONT_H: the line height a CJK language needs (CONFIG_LANG_ZH)
 #include "config.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds: the mode word
+#include "ui_nav.h"		// ui_contact_name: a trunked NXDN call's group by name
 #if CONFIG_DMR_TRUNK
 #include "dmr/trunk/t3_ms.h"	// the engine's states, for the trunked status words
 #endif
@@ -1108,6 +1109,22 @@ static void draw_place(const radio_view_t *v, const ui_state_t *s)
 		gfx_text(L->medium, x, base - L->medium->ascent, GLYPH_DOT, ui_col.warn);
 }
 
+#if CONFIG_NXDN_TRUNK
+// A trunked NXDN call's group or unit: its contact's name when the codeplug has one ("TG 2500" otherwise)
+static void nxdn_trunk_target(sbuf_t *b, const radio_nxdn_view_t *n)
+{
+	bool unit = (n->flags & RADIO_NXDN_UNIT) != 0;
+	char name[CODEPLUG_NAME_LEN + 1];
+
+	if (ui_contact_name(n->dst, !unit, name) && name[0] != 0) {
+		sb_str(b, name);
+		return;
+	}
+	sb_str(b, unit ? "ID " : "TG ");
+	sb_u32(b, n->dst, 1);
+}
+#endif
+
 static void draw_talk(const radio_view_t *v, bool label_first)
 {
 #if CONFIG_DMR
@@ -1170,6 +1187,26 @@ static void draw_talk(const radio_view_t *v, bool label_first)
 			sb_str(&b, TR(HOME_STATE_P25T_FOLLOW, "Following"));
 			sb_str(&b, (v->p25.flags & RADIO_P25_UNIT) != 0 ? " ID " : " TG ");
 			sb_u32(&b, v->p25.dst, 1);
+		}
+#endif
+#if CONFIG_NXDN_TRUNK
+	} else if (v->ch.mode == RADIO_MODE_NXDN && v->ch.kind == CODEPLUG_KIND_NXDN_TRUNK &&
+		   v->nxdn.trunk != RADIO_NXDN_TRUNK_OFF) {
+		// What the follower does: finding the system, idle on its control channel (receive only), following a call
+		if (v->nxdn.trunk == RADIO_NXDN_TRUNK_HUNT) {
+			sb_str(&b, TR(HOME_STATE_P25T_HUNT, "Finding system"));
+			c = ui_col.dim;
+		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL && v->nxdn.dst != 0) {
+			// Back on the control channel: the last call followed stays, dimmed, until the next one
+			nxdn_trunk_target(&b, &v->nxdn);
+			c = ui_col.dim;
+		} else if (v->nxdn.trunk == RADIO_NXDN_TRUNK_CONTROL) {
+			// "RX only" would read as the engine not running at all (a plain receive-only channel says it too)
+			sb_str(&b, TR(HOME_STATE_P25T_CONTROL, "Control channel"));
+		} else {
+			// The call's group alone, bright (the last one stays dimmed after it): "Following" left no room for a
+			// group's name on the line
+			nxdn_trunk_target(&b, &v->nxdn);
 		}
 #endif
 	} else if (v->ch.rx_only) {
@@ -2182,11 +2219,28 @@ static bool air_call(const radio_view_t *v, air_call_t *c)
 	return false;
 }
 
+// A contact's name for a caller or talkgroup, looked up once per ID (the line is drawn every refresh, the contacts
+// are in flash)
+static bool call_name(uint32_t id, bool group, char out[CODEPLUG_NAME_LEN + 1])
+{
+	static uint32_t ids[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
+	static char names[2][CODEPLUG_NAME_LEN + 1];
+	uint8_t i = group ? 1u : 0u;
+
+	if (ids[i] != id) {
+		ids[i] = id;
+		if (!ui_contact_name(id, group, names[i]))
+			names[i][0] = '\0';
+	}
+	memcpy(out, names[i], sizeof names[i]);
+	return out[0] != '\0';
+}
+
 // Why the call isn't played, else who calls and where ("ID 1234 > TG 1", "ID 1234 > Private to 5678"; the ID is
-// missing until the call's link control is read)
+// missing until the call's link control is read). A contact with the ID names the radio or talkgroup
 static void air_call_line(const air_call_t *c, const font_t *f, int y)
 {
-	char buf[64], fit[48];
+	char buf[64], fit[48], name[CODEPLUG_NAME_LEN + 1];
 	sbuf_t b;
 
 	if (!c->played) {
@@ -2201,16 +2255,24 @@ static void air_call_line(const air_call_t *c, const font_t *f, int y)
 		if (c->enc)
 			sb_str(&b, "ENC ");
 		if (with_id) {
-			sb_str(&b, "ID ");
-			sb_u32(&b, c->src, 1);
+			// A private contact with the caller's ID names the radio, a group contact the talkgroup
+			if (call_name(c->src, false, name)) {
+				sb_str(&b, name);
+			} else {
+				sb_str(&b, "ID ");
+				sb_u32(&b, c->src, 1);
+			}
 			sb_str(&b, " " GLYPH_ARROW " ");
 		}
 		if (c->unit) {
 			sb_str(&b, TR(CALL_VALUE_PRIVATE_TO, "Private to "));
+			sb_u32(&b, c->dst, 1);
+		} else if (call_name(c->dst, true, name)) {
+			sb_str(&b, name);
 		} else {
 			sb_str(&b, "TG ");
+			sb_u32(&b, c->dst, 1);
 		}
-		sb_u32(&b, c->dst, 1);
 		if (gfx_text_width(f, buf) <= gfx_width())
 			break;
 	}

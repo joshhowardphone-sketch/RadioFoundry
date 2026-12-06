@@ -135,7 +135,11 @@ p25EngineTest: p25EngineTest.c $(CORE)/p25/p25_engine.c $(CORE)/p25/p25_engine.h
 # NXDN frames, their FEC and calls through the framer (core/nxdn); the engine on two made-up providers
 NXDN    := $(CORE)/nxdn/nxdn_frame.c $(CORE)/nxdn/nxdn_rx.c $(CORE)/nxdn/nxdn_call.c
 TESTS   += nxdnTest nxdnEngineTest
-TESTS   += nxdnScrambleTest
+TESTS   += nxdnScrambleTest nxdnTrunkTest
+# NXDN Type-C trunked receive: the CAC, the control channel messages, RTCH calls, the follower (docs/spec/nxdn-trunking.md)
+NXDNT   := $(NXDN) $(CORE)/nxdn/nxdn_rcch.c $(CORE)/nxdn/nxdn_follow.c
+nxdnTrunkTest: nxdnTrunkTest.c $(NXDNT) $(wildcard $(CORE)/nxdn/*.h) $(CORE)/air/air_framer.c $(FEC)
+	$(CC) $(CFLAGS) -DCONFIG_DMR=1 -DCONFIG_NXDN=1 -DCONFIG_NXDN_TRUNK=1 -I$(ROOT)/hal -Wshadow -o $@ nxdnTrunkTest.c $(NXDNT) $(CORE)/air/air_framer.c $(FEC)
 nxdnScrambleTest: nxdnScrambleTest.c $(CORE)/nxdn/nxdn_scramble.c $(CORE)/nxdn/nxdn_scramble.h $(CORE)/dmr/ambe/ambeFec.c
 	$(CC) $(CFLAGS) -Wshadow -o $@ nxdnScrambleTest.c $(CORE)/nxdn/nxdn_scramble.c $(CORE)/dmr/ambe/ambeFec.c
 run: run-nxdn-scramble
@@ -276,6 +280,7 @@ run: $(TESTS)
 	./p25EngineTest
 	./nxdnTest | tail -1
 	./nxdnEngineTest | tail -1
+	./nxdnTrunkTest | tail -1
 	./p25TrunkTest
 	./p25VoiceTest
 	./hrc6000AirTest

@@ -52,7 +52,13 @@ typedef struct {
 	uint16_t src;		// the caller's unit ID, 0 not known yet
 	uint16_t dst;		// the group or unit called
 	uint16_t talk;		// what PTT calls (the settings' tx_dst): a group, or a unit with RADIO_NXDN_TALK_UNIT
+	uint8_t trunk;		// RADIO_NXDN_TRUNK_*: a trunked channel's follower (docs/spec/nxdn-trunking.md 6)
 } radio_nxdn_view_t;
+
+#define RADIO_NXDN_TRUNK_OFF	 0	// not a trunked channel, or not running
+#define RADIO_NXDN_TRUNK_HUNT	 1	// looking for the system's control channel
+#define RADIO_NXDN_TRUNK_CONTROL 2	// on the control channel, waiting for a call it follows
+#define RADIO_NXDN_TRUNK_VOICE	 3	// on a traffic channel following a call (or probing for its frequency)
 
 // Counters for the debug link (any task reads them; the radio task writes them while NXDN runs)
 typedef struct {
@@ -60,6 +66,9 @@ typedef struct {
 	uint32_t frames, lich_fail, sacch_fail, facch_fail, voice, voice_held, fec_bits, ran_rejects;	// the call layer's
 	uint32_t rx_chunks, tx_underruns, tx_syms;	// the session's
 	uint32_t begins, begin_fails;	// engine starts, and the ones the provider refused (no provider, no fit, no memory)
+	uint32_t trunk_retunes, trunk_untuned, trunk_skips, trunk_keep_fails;	// a trunked channel's: retunes, frequencies out of the
+								// board's bands, CAC or calls dropped while the radio task ran the follower,
+								// learned channel numbers the codeplug couldn't keep
 } radio_nxdn_stats_t;
 
 #if CONFIG_NXDN
@@ -97,6 +106,14 @@ void radio_nxdn_retuned(void);
 void radio_nxdn_apply(const channel_t *ch, uint16_t number);
 // Every tick: the view and the counters. True when the view changed
 bool radio_nxdn_poll(radio_nxdn_view_t *v);
+
+#if CONFIG_NXDN_TRUNK
+#include "nxdn/nxdn_follow.h"
+// A trunked channel's follower view (any task; zeroed when none runs), and its channel table as it stands: up to max
+// entries, the count (radio task)
+void radio_nxdn_trunk_view(nxdn_follow_view_t *out);
+uint8_t radio_nxdn_trunk_chans(nxdn_follow_chan_t *out, uint8_t max, uint32_t *learned);
+#endif
 
 void radio_nxdn_stats(radio_nxdn_stats_t *out);
 void radio_nxdn_reset_stats(void);

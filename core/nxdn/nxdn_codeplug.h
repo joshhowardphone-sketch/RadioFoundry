@@ -61,4 +61,47 @@ uint16_t nxdn_system_key(uint8_t system, uint8_t cipher, uint8_t id);
 // Where an NXDN channel is made from the radio's own settings (the VFO, a mode changed for now) or its block edited
 bool nxdn_conv_save(uint16_t number, const channel_t *ch, const nxdn_conv_t *conv);
 
+#if CONFIG_NXDN_TRUNK
+// A Type-C trunked system's block (5) and channel (6)
+#define NXDN_CP_TSYS_LEN	6u
+#define NXDN_CP_SYSTEM_ANY	0xFFFFFFu	// system code: any
+#define NXDN_TSYS_4800		0x01u		// options: 4800 bit/s, else 9600
+#define NXDN_TSYS_NO_LEARN	0x02u		// options: only the programmed channel numbers
+#define NXDN_TCH_FOLLOW_ALL	0x01u		// channel block byte 0: every group of the system
+#define NXDN_CP_TCC_MAX		8u		// control channels read
+#define NXDN_CP_TSITE_MAX	32u		// frequencies of the system read
+#define NXDN_CP_TCHAN_MAX	32u		// of them with a channel number
+#define NXDN_CP_TGROUPS_MAX	16u		// groups followed (the talk group and the RX group list's)
+
+typedef struct {
+	uint32_t system;	// the location ID's system code; NXDN_CP_SYSTEM_ANY: any
+	uint8_t ran;		// of the control channel; 0: any
+	uint8_t options;	// NXDN_TSYS_*
+	uint8_t hang_s;		// on a traffic channel after a call; 0: the follower's default
+} nxdn_tsys_t;
+
+void nxdn_tsys_decode(const uint8_t *b, int len, nxdn_tsys_t *out);
+void nxdn_tsys_encode(const nxdn_tsys_t *s, uint8_t out[NXDN_CP_TSYS_LEN]);
+
+typedef struct {
+	nxdn_tsys_t sys;
+	uint16_t unit_id;	// ours: individual calls to or from it are followed
+	bool follow_all;
+	uint8_t ncc, nsite, nchan, ngroups;
+	uint32_t cc_hz[NXDN_CP_TCC_MAX];	// control channels in hunt order
+	uint32_t site_hz[NXDN_CP_TSITE_MAX];	// every frequency of the system (control and traffic)
+	uint16_t chan_no[NXDN_CP_TCHAN_MAX];	// channel numbers and their frequencies
+	uint32_t chan_hz[NXDN_CP_TCHAN_MAX];
+	uint16_t groups[NXDN_CP_TGROUPS_MAX];
+} nxdn_trunk_cfg_t;
+
+// Channel number's trunked set-up from its tag, its system and its record ch; false when it isn't a live NXDN trunked
+// channel on a system of that type
+bool nxdn_trunk_load(uint16_t number, const channel_t *ch, nxdn_trunk_cfg_t *out);
+// A channel number learned off air (nxdn-trunking.md 5) kept in the system's frequency entry for hz, when that entry
+// has no number yet (one entered is never replaced). False when the codeplug couldn't be written (another firmware's
+// codeplug, no settings area); true when written or nothing to write. A flash write: the radio task, between calls
+bool nxdn_trunk_save_chan(uint8_t system, uint32_t hz, uint16_t chan);
+#endif
+
 #endif
