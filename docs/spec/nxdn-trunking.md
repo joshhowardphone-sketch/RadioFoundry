@@ -81,7 +81,7 @@ trunked channel, played or not, and its end (`rx_call`): what the follower watch
 |---|---|---|
 | HUNT | tunes the control channel candidates (`cfg.cc_hz`) in turn, from the last that answered | a CAC decodes: CONTROL |
 | CONTROL | reads every CAC; learns channel numbers; follows assignments it wants | an assignment followed: VOICE or PROBE. No CAC for 1.5 s, or a site information naming another system: HUNT |
-| VOICE | the call layer plays the call | the call ended and nothing more for 1.5 s (hang), no call within 1.2 s of the tune, another call on the channel, 120 s: CONTROL |
+| VOICE | the call layer plays the call | the call ended and nothing more for 0.5 s (hang: a reply is usually assigned anew on the control channel, which the follower can't see from the traffic channel), no call within 1.2 s of the tune, another call on the channel, 120 s: CONTROL |
 | PROBE | looks for the assigned call on the site's other frequencies (5) | found: VOICE; none: CONTROL, refused NO_CHAN |
 
 Hunting: 600 ms on a candidate with nothing decoded; after a whole pass, a wait on the first, 2 s doubled each pass up
@@ -96,7 +96,7 @@ Following an assignment: group calls (broadcast, conference) to a group in `cfg.
 | Its channel has a frequency | `tune(hz, GROUP or UNIT, destination)`: VOICE |
 | No frequency, learning on | PROBE |
 | No frequency, and nothing to probe or `NXDN_FOLLOW_NO_LEARN` | refused NO_CHAN |
-| A call left (or a probe that failed) | its repeated assignments are not followed for 2 s |
+| A call left (or a probe that failed) | its repeated assignments (same channel, group and caller) are not followed for 2 s; another caller's reply is |
 
 ## 5. Channel numbers
 

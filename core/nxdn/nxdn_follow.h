@@ -32,8 +32,10 @@
 #define NXDN_FOLLOW_BACKOFF_MS	2000	// after a pass with no control channel, the wait on the first, doubled each pass
 #define NXDN_FOLLOW_BACKOFF_MAX	30000
 #define NXDN_FOLLOW_VOICE_WAIT_MS 1200	// on a traffic channel with no call heard yet: back
-#define NXDN_FOLLOW_HANG_MS	1500	// after a call ends on its traffic channel, the wait for the next transmission
-#define NXDN_FOLLOW_REJOIN_MS	2000	// a call left: its repeated assignments are not followed again for this long
+#define NXDN_FOLLOW_HANG_MS	500	// after a call ends on its traffic channel, the wait for the next transmission. Short:
+					// the reply is usually assigned anew on the control channel, unseen from here
+#define NXDN_FOLLOW_REJOIN_MS	2000	// a call left: its repeated assignments (same channel, group and caller) are not
+					// followed again for this long. Another caller's reply is a new call
 #define NXDN_FOLLOW_CALL_MAX_MS	120000
 #define NXDN_FOLLOW_PROBE_MS	500	// a probe's wait on one frequency for the call at 9600 bit/s ...
 #define NXDN_FOLLOW_PROBE_4800_MS 900	// ... and at 4800 (a late entry needs a superframe: 4 frames)
@@ -113,7 +115,7 @@ typedef struct {
 	uint32_t t_end;		// the call there ended (hang)
 	uint32_t t_left;
 	uint32_t backoff;
-	uint16_t left_chan, left_dst;
+	uint16_t left_chan, left_dst, left_src;
 	uint8_t good;		// the last control channel that answered, 0xFF none
 	uint8_t tried;		// candidates tried in this pass
 	bool waiting;		// in a hunt: the backoff wait

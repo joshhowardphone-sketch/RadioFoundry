@@ -112,7 +112,7 @@ says. The own ID is this radio's unit ID for individual calls, 0 = the channel's
 | 0 | 3 | System code of the location ID (TS 1-A 6.5.2), little endian; 0xFFFFFF = any |
 | 3 | 1 | The control channel's RAN, 0-63; 0 = any |
 | 4 | 1 | Options: bit 0 4800 bit/s (clear: 9600); bit 1 only the channel numbers entered (nothing learned or probed). Bits 2-7: 0 |
-| 5 | 1 | Hang time on a traffic channel after a call in seconds, 0 = 1.5 s |
+| 5 | 1 | Hang time on a traffic channel after a call in seconds, 0 = 0.5 s |
 
 ### 5.1 Frequencies
 

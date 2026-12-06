@@ -229,7 +229,7 @@ listens: it never transmits on it.
 | System code | The system code of the site's location ID, decimal (RadioReference's system ID, for example 337 for `L151`). Blank: any |
 | RX RAN | The control channel's RAN. 0: any |
 | Rate | 9600 or 4800 bit/s |
-| Hold after a call | Seconds on the traffic channel after a call ends, for the next transmission. 0: 1.5 s |
+| Hold after a call | Seconds on the traffic channel after a call ends, for the next transmission. 0: half a second, which goes back quickly for the reply. Raise it only if the next transmission comes on the same channel without a new assignment |
 | Only the channel numbers entered | On: a call on a channel number not entered is not followed |
 | System frequencies | Every frequency of the site. Tick **Control** on the control channels (tried top to bottom). **Channel no.** is the number the control channel assigns; 0 when not known |
 

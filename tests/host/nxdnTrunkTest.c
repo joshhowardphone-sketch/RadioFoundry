@@ -348,6 +348,15 @@ static void send_assgn(uint16_t dst, uint16_t chan, uint8_t type, uint8_t voice)
 	send_msg(m, sizeof m);
 }
 
+static void send_assgn_src(uint16_t dst, uint16_t chan, uint16_t src)
+{
+	nxdn_assgn_t a = { 0, NXDN_CALL_GROUP, NXDN_VOICE_9600_EHR, src, dst, 0, chan };
+	uint8_t m[NXDN_ASSGN_BYTES];
+
+	nxdn_assgn_build(&a, m);
+	send_msg(m, sizeof m);
+}
+
 static void send_call(uint16_t dst, uint8_t type)
 {
 	nxdn_call_t c;
@@ -403,15 +412,22 @@ static void testFollower(void)
 	advance(3000);
 	CHECK(fo.view.state == NXDN_FOLLOW_VOICE, "held while the call goes on");
 	nxdn_follow_call(&fo, NULL, now);
-	advance(1000);
+	advance(300);
 	CHECK(fo.view.state == NXDN_FOLLOW_VOICE, "hang after the call's end");
 	send_call(5599, NXDN_CALL_GROUP);	// the next transmission on the same channel
 	nxdn_follow_call(&fo, NULL, now);
-	advance(1600);
+	advance(600);
 	CHECK(fo.view.state == NXDN_FOLLOW_CONTROL && tuned.hz == CC_B, "back on the control channel");
 	// Its repeated assignment is not followed again at once
 	send_assgn(5599, 21, NXDN_CALL_GROUP, NXDN_VOICE_9600_EHR);
 	CHECK(fo.view.state == NXDN_FOLLOW_CONTROL, "rejoin guard");
+	// Another caller's reply on the same group and channel is a new call: followed at once
+	send_assgn_src(5599, 21, 777);
+	CHECK(fo.view.state == NXDN_FOLLOW_VOICE && fo.view.src == 777, "a reply from another unit followed");
+	send_call(5599, NXDN_CALL_GROUP);
+	nxdn_follow_call(&fo, NULL, now);
+	advance(600);
+	CHECK(fo.view.state == NXDN_FOLLOW_CONTROL, "back after the reply");
 	advance(2100);
 
 	// An unknown channel: probed over the site's other frequencies (T2, T3), found on T3

@@ -267,6 +267,7 @@ static void probe_next(nxdn_follow_t *f, uint32_t now)
 	// Its repeats are not probed again until the rejoin time has passed
 	f->left_chan = f->assgn.chan;
 	f->left_dst = f->assgn.dst;
+	f->left_src = f->assgn.src;
 	f->t_left = now;
 	to_control(f, now);
 }
@@ -281,7 +282,8 @@ static void follow(nxdn_follow_t *f, const nxdn_assgn_t *a, uint32_t now)
 	view_end(f);
 	if (!wanted(f, a) || !a->chan)
 		return;
-	if (a->chan == f->left_chan && a->dst == f->left_dst && now - f->t_left < NXDN_FOLLOW_REJOIN_MS)
+	if (a->chan == f->left_chan && a->dst == f->left_dst && a->src == f->left_src &&
+	    now - f->t_left < NXDN_FOLLOW_REJOIN_MS)
 		return;
 	if ((a->voice_opt & 7) == NXDN_VOICE_9600_EFR) {
 		refuse(f, NXDN_REFUSE_EFR, a->chan);
@@ -405,6 +407,7 @@ static void leave(nxdn_follow_t *f, uint32_t now)
 {
 	f->left_chan = f->assgn.chan;
 	f->left_dst = f->assgn.dst;
+	f->left_src = f->assgn.src;
 	f->t_left = now;
 	to_control(f, now);
 }
